@@ -58,13 +58,13 @@
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav">
                     <li class="nav-item">
-                        <a class="nav-link active" href="inicio.html">Início</a>
+                        <a class="nav-link active" href="inicio.php">Início</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="Comunidades/comunidades.html">Comunidades</a>
+                        <a class="nav-link" href="Comunidades/comunidades.php">Comunidades</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="Grupos/grupos.html">Grupos</a>
+                        <a class="nav-link" href="Grupos/grupos.php">Grupos</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" href="Biblioteca/minhaBiblioteca.php">Minha biblioteca</a>
