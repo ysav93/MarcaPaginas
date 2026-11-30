@@ -5,7 +5,7 @@
     if (!isset($_SESSION['idUsuario'])) {
         echo "<script>
                 alert('Faça o login primeiro');
-                window.location.href = 'login.php';
+                window.location.href = '../Usuário/login.php';
               </script>";
         exit;
     } else {
@@ -23,23 +23,31 @@
         $nomeUsuario = htmlspecialchars($usuario['nomeDeUsuario']);
         $email = htmlspecialchars($usuario['email']);
 
-        // Livros lidos
-        $sql = "SELECT COUNT(livro_id) AS total FROM usuario_acompanha_livro WHERE usuario_id = $usuarioId AND statusLivro = 'lido'";
-        $resultado = mysqli_query($conexao, $sql);
-        $quantidade = mysqli_fetch_assoc($resultado);
-        $lidos = $quantidade['total'];
+        // Quantidade de livros por categoria
+        $sql = "SELECT 
+                    statusLivro, COUNT(livro_id) AS total
+                FROM 
+                    usuario_acompanha_livro
+                WHERE 
+                    usuario_id = $usuarioId
+                GROUP BY 
+                    statusLivro";
 
-        // Livros que está lendo
-        $sql = "SELECT COUNT(livro_id) AS total FROM usuario_acompanha_livro WHERE usuario_id = $usuarioId AND statusLivro = 'lendo'";
         $resultado = mysqli_query($conexao, $sql);
-        $quantidade = mysqli_fetch_assoc($resultado);
-        $lendo = $quantidade['total'];
 
-        // Livros que quer ler
-        $sql = "SELECT COUNT(livro_id) AS total FROM usuario_acompanha_livro WHERE usuario_id = $usuarioId AND statusLivro = 'queroLer'";
-        $resultado = mysqli_query($conexao, $sql);
-        $quantidade = mysqli_fetch_assoc($resultado);
-        $queroLer = $quantidade['total'];
+        // Inicializa as quantidades
+        $lidos = $lendo = $queroLer = 0;
+
+        // Separa as quantidades de acordo com o status
+        while ($quantidade = mysqli_fetch_assoc($resultado)) {
+            if ($quantidade['statusLivro'] == 'lido') {
+                $lidos = $quantidade['total'];
+            } else if ($quantidade['statusLivro'] == 'lendo') {
+                $lendo = $quantidade['total'];
+            } else if ($quantidade['statusLivro'] == 'queroLer') {
+                $queroLer = $quantidade['total'];
+            }
+        }
 
         $total = $queroLer + $lendo + $lidos;
     } else {
