@@ -1,7 +1,4 @@
-
-<?php
-
-    // Inclui o arquivo responsável pela conexão com o banco de dados.
+// Inclui o arquivo responsável pela conexão com o banco de dados.
     // A variável $conexao será utilizada para executar os comandos SQL.
     include 'conexao.php';
 
@@ -161,48 +158,48 @@
     // Essa tabela representa um relacionamento muitos para muitos.
     $sqlusuarioEntraComunidade = 'CREATE TABLE IF NOT EXISTS EntrePaginas.Usuario_Entra_Comunidade (
 
-     // Identificador da comunidade na qual o usuário participa.
-     comunidade_idComunidade INT NOT NULL,
+                                 // Identificador da comunidade na qual o usuário participa.
+                                 comunidade_idComunidade INT NOT NULL,
 
-     // Identificador do usuário participante.
-     Usuario_IdUsuario INT NOT NULL,
+                                 // Identificador do usuário participante.
+                                 Usuario_IdUsuario INT NOT NULL,
 
-     // Define uma chave primária composta pelos dois campos.
-     // Isso impede que o mesmo usuário participe duas vezes
-     // da mesma comunidade.
-     PRIMARY KEY (comunidade_idComunidade, Usuario_IdUsuario),
+                                 // Define uma chave primária composta pelos dois campos.
+                                 // Isso impede que o mesmo usuário participe duas vezes
+                                 // da mesma comunidade.
+                                 PRIMARY KEY (comunidade_idComunidade, Usuario_IdUsuario),
 
-     // Cria uma chave estrangeira que relaciona a participação
-     // à comunidade correspondente.
-     FOREIGN KEY (comunidade_idcomunidade)
+                                 // Cria uma chave estrangeira que relaciona a participação
+                                 // à comunidade correspondente.
+                                 FOREIGN KEY (comunidade_idcomunidade)
 
-     // Referencia o identificador da tabela comunidades.
-     REFERENCES EntrePaginas.comunidades (id)
+                                 // Referencia o identificador da tabela comunidades.
+                                 REFERENCES EntrePaginas.comunidades (id)
 
-     // CASCADE permite que, ao excluir uma comunidade,
-     // suas participações sejam excluídas automaticamente.
-     ON DELETE CASCADE
+                                 // CASCADE permite que, ao excluir uma comunidade,
+                                 // suas participações sejam excluídas automaticamente.
+                                 ON DELETE CASCADE
 
-     // CASCADE permite propagar alterações no identificador
-     // da comunidade para os registros relacionados.
-     ON UPDATE CASCADE,
+                                 // CASCADE permite propagar alterações no identificador
+                                 // da comunidade para os registros relacionados.
+                                 ON UPDATE CASCADE,
 
-     // Cria outra chave estrangeira, agora para o usuário.
-     FOREIGN KEY (Usuario_IdUsuario)
+                                 // Cria outra chave estrangeira, agora para o usuário.
+                                 FOREIGN KEY (Usuario_IdUsuario)
 
-     // Relaciona o participante à tabela usuario.
-     REFERENCES EntrePaginas.usuario (id))
+                                 // Relaciona o participante à tabela usuario.
+                                 REFERENCES EntrePaginas.usuario (id))
 
-     // CASCADE indica que as participações relacionadas
-     // serão excluídas automaticamente caso o usuário seja excluído.
-     ON DELETE CASCADE
+                                 // CASCADE indica que as participações relacionadas
+                                 // serão excluídas automaticamente caso o usuário seja excluído.
+                                 ON DELETE CASCADE
 
-     // CASCADE permite propagar alterações no identificador
-     // do usuário para os registros de participação.
-     ON UPDATE CASCADE
+                                 // CASCADE permite propagar alterações no identificador
+                                 // do usuário para os registros de participação.
+                                 ON UPDATE CASCADE
 
-     // Define o mecanismo de armazenamento.
-     ENGINE = InnoDB';
+                                 // Define o mecanismo de armazenamento.
+                                 ENGINE = InnoDB';
 
 
     // =========================================================
@@ -327,3 +324,4 @@
 
 
 ?>
+Exibindo tabelas.php…
