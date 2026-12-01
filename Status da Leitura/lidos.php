@@ -90,7 +90,7 @@
     <!-- Barra de pesquisa que envia o nome do livro para a página de pesquisa pelo método POST. -->
     <nav id="barraPesquisa">
         <div class="container-fluid">
-            <form method="post" action="pesquisa.php" class="d-flex" role="search">
+            <form method="post" action="../pesquisa.php" class="d-flex" role="search">
                 <input name="nomeLivro" class="form-control" type="search" placeholder="Pesquisar livros..." aria-label="Pesquisar livros">
                 <button name="pesquisar" class="botaoPesquisa" type="submit">Pesquisar</button>
             </form>
