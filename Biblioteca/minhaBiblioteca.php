@@ -134,8 +134,8 @@
                             </a>
                             <p class='mt-2 mb-1'><strong>$titulo</strong></p>
                             <div class='acoes mb-2'>
-                                <a href='Livros/atualizar.php?id=$id' class='botoes'>Editar</a>
-                                <a href='Livros/excluir.php?id=$id' class='botoes'
+                                <a href='../Livros/atualizar.php?id=$id' class='botoes'>Editar</a>
+                                <a href='../Livros/excluir.php?id=$id' class='botoes'
                                     onclick=\"return confirm('Tem certeza que deseja excluir este livro?');\">
                                     Excluir</a>
                             </div>
