@@ -1,47 +1,39 @@
 <?php
-
-// Inicia a sessão e conecta ao banco de dados.
 session_start();
 include("../BD/conexao.php");
 
-// Verifica se o usuário está logado.
+// Somente usuários logados podem excluir.
 if (!isset($_SESSION['idUsuario'])) {
     header("Location: ../usuarios/login.php");
-    exit();
+    exit;
 }
 
-// Recupera o ID do usuário logado.
 $idUsuario = (int) $_SESSION['idUsuario'];
 
-// Verifica se o formulário foi enviado por POST.
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
-    // Recupera o ID da comunidade que será excluída.
     $idComunidade = (int) $_POST['idComunidade'];
 
-    // Verifica se a comunidade pertence ao usuário logado.
+    // Verifica se a comunidade pertence ao usuário.
     $consulta = mysqli_query($conexao, "
-        SELECT idComunidade
-        FROM comunidades
-        WHERE idComunidade = $idComunidade
-        AND Usuario_IDUsuario = $idUsuario
+        SELECT id
+        FROM Comunidade
+        WHERE id = $idComunidade
+        AND usuario_id = $idUsuario
     ");
 
-    // Só permite excluir se o usuário for o criador.
+    // Exclui somente se o usuário for o criador.
     if ($consulta && mysqli_num_rows($consulta) > 0) {
 
-        // Exclui a comunidade e suas participações relacionadas,
-        // devido ao ON DELETE CASCADE.
-        $excluir = mysqli_query($conexao, "
-            DELETE FROM comunidades
-            WHERE idComunidade = $idComunidade
-            AND Usuario_IDUsuario = $idUsuario
+        mysqli_query($conexao, "
+            DELETE FROM Comunidade
+            WHERE id = $idComunidade
+            AND usuario_id = $idUsuario
         ");
     }
 }
 
-// Retorna para a página das comunidades.
+// Retorna para a listagem.
 header("Location: comunidades.php");
-exit();
-
+exit;
 ?>
