@@ -1,852 +1,569 @@
 <?php
 session_start();
 
-// Verifica se o usuário está logado
-if (!isset($_SESSION['idUsuario'])) {
-    header("Location: ../usuarios/login.php");
-    exit;
-}
-
-// Conecta ao banco de dados
 include("../BD/conexao.php");
 
-// Identifica o usuário logado
+mysqli_select_db($conexao, "EntrePaginas");
+
+// Verifica se o usuário está logado.
+if (!isset($_SESSION['idUsuario'])) {
+    header("Location: ../usuarios/login.php");
+    exit();
+}
+
 $idUsuario = (int) $_SESSION['idUsuario'];
 
-// Guarda mensagens de retorno
-$mensagem = "";
+function proteger($texto) {
+    return htmlspecialchars((string) $texto, ENT_QUOTES, 'UTF-8');
+}
 
 // ======================================================
-// 1. ENTRAR EM UMA COMUNIDADE
+// 1. ENTRAR OU SAIR DE UMA COMUNIDADE
 // ======================================================
 
-if (isset($_POST['entrar'])) {
+if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["acao"])) {
 
-    // Recebe o ID da comunidade
-    $idComunidade = (int) $_POST['idComunidade'];
+    $acao = $_POST["acao"];
+    $idComunidade = (int) ($_POST["comunidade_id"] ?? 0);
 
-    // Verifica se a comunidade existe
-    $sqlVerificar = "SELECT idComunidade
-    FROM comunidades
-    WHERE idComunidade = $idComunidade";
+    if ($idComunidade > 0) {
 
-    $resultadoVerificar = mysqli_query(
-        $conexao,
-        $sqlVerificar
-    );
+        $sql = "SELECT id, usuario_id
+                FROM Comunidade
+                WHERE id = ?";
 
-    if (mysqli_num_rows($resultadoVerificar) > 0) {
+        $stmt = mysqli_prepare($conexao, $sql);
+        mysqli_stmt_bind_param($stmt, "i", $idComunidade);
+        mysqli_stmt_execute($stmt);
 
-        // Verifica se o usuário já participa
-        $sqlParticipacao = "SELECT *
-        FROM Usuario_Entra_Comunidade
-        WHERE Usuario_IdUsuario = $idUsuario
-        AND comunidade_idComunidade = $idComunidade";
+        $resultado = mysqli_stmt_get_result($stmt);
+        $comunidade = mysqli_fetch_assoc($resultado);
 
-        $resultadoParticipacao = mysqli_query(
-            $conexao,
-            $sqlParticipacao
-        );
+        mysqli_stmt_close($stmt);
 
-        // Se ainda não participa, adiciona
-        if (mysqli_num_rows($resultadoParticipacao) == 0) {
+        if ($comunidade) {
 
-            $sqlEntrar = "INSERT INTO Usuario_Entra_Comunidade
-            (Usuario_IdUsuario, comunidade_idComunidade)
+            // Entrar na comunidade.
+            if ($acao === "entrar") {
 
-            VALUES
-            ($idUsuario, $idComunidade)";
+                $sql = "INSERT IGNORE INTO usuario_entra_comunidade
+                        (comunidade_id, usuario_id)
+                        VALUES (?, ?)";
 
-            if (mysqli_query($conexao, $sqlEntrar)) {
+                $stmt = mysqli_prepare($conexao, $sql);
+                mysqli_stmt_bind_param($stmt, "ii", $idComunidade, $idUsuario);
+                mysqli_stmt_execute($stmt);
+                mysqli_stmt_close($stmt);
 
-                // Abre a comunidade após entrar
-                header("Location: comunidades.php?id=$idComunidade");
-                exit;
-
-            } else {
-
-                $mensagem = "Não foi possível entrar na comunidade.";
+                header("Location: comunidades.php?comunidade=" . $idComunidade);
+                exit();
             }
 
-        } else {
+            // Sair da comunidade.
+            if ($acao === "sair" && (int) $comunidade["usuario_id"] !== $idUsuario) {
 
-            // Caso já participe, abre a comunidade
-            header("Location: comunidades.php?id=$idComunidade");
-            exit;
+                $sql = "DELETE FROM usuario_entra_comunidade
+                        WHERE comunidade_id = ? AND usuario_id = ?";
+
+                $stmt = mysqli_prepare($conexao, $sql);
+                mysqli_stmt_bind_param($stmt, "ii", $idComunidade, $idUsuario);
+                mysqli_stmt_execute($stmt);
+                mysqli_stmt_close($stmt);
+
+                header("Location: comunidades.php");
+                exit();
+            }
         }
-
-    } else {
-
-        $mensagem = "Comunidade não encontrada.";
     }
 }
 
 // ======================================================
-// 2. SAIR DE UMA COMUNIDADE
+// 2. ENVIAR MENSAGEM
 // ======================================================
 
-if (isset($_POST['sair'])) {
+if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["enviarMensagem"])) {
 
-    // Recebe o ID da comunidade
-    $idComunidade = (int) $_POST['idComunidade'];
+    $idComunidade = (int) ($_POST["comunidade_id"] ?? 0);
+    $textoMensagem = trim($_POST["mensagem"] ?? "");
 
-    // Verifica se o usuário é o criador
-    $sqlCriador = "SELECT idComunidade
-    FROM comunidades
-    WHERE idComunidade = $idComunidade
-    AND Usuario_IdUsuario = $idUsuario";
+    if ($idComunidade > 0 && $textoMensagem !== "") {
 
-    $resultadoCriador = mysqli_query(
-        $conexao,
-        $sqlCriador
-    );
+        // Verifica se o usuário participa ou é o criador.
+        $sql = "SELECT c.id
+                FROM Comunidade c
+                WHERE c.id = ?
+                AND (
+                    c.usuario_id = ?
+                    OR EXISTS (
+                        SELECT 1
+                        FROM usuario_entra_comunidade
+                        WHERE comunidade_id = c.id
+                        AND usuario_id = ?
+                    )
+                )";
 
-    // O criador não pode sair usando esse botão
-    if (mysqli_num_rows($resultadoCriador) == 0) {
+        $stmt = mysqli_prepare($conexao, $sql);
+        mysqli_stmt_bind_param($stmt, "iii", $idComunidade, $idUsuario, $idUsuario);
+        mysqli_stmt_execute($stmt);
 
-        // Remove o usuário da comunidade
-        $sqlSair = "DELETE FROM Usuario_Entra_Comunidade
-        WHERE Usuario_IdUsuario = $idUsuario
-        AND comunidade_idComunidade = $idComunidade";
+        $resultado = mysqli_stmt_get_result($stmt);
+        $permissao = mysqli_fetch_assoc($resultado);
 
-        mysqli_query($conexao, $sqlSair);
-    }
+        mysqli_stmt_close($stmt);
 
-    // Volta para a listagem
-    header("Location: comunidades.php");
-    exit;
-}
+        if ($permissao) {
 
-// ======================================================
-// 3. ENVIAR MENSAGEM NO CHAT
-// ======================================================
+            // Busca o nome do usuário.
+            $sql = "SELECT nome
+                    FROM usuario
+                    WHERE id = ?";
 
-if (isset($_POST['enviarMensagem'])) {
+            $stmt = mysqli_prepare($conexao, $sql);
+            mysqli_stmt_bind_param($stmt, "i", $idUsuario);
+            mysqli_stmt_execute($stmt);
 
-    // Recebe o ID da comunidade
-    $idComunidade = (int) $_POST['idComunidade'];
+            $resultado = mysqli_stmt_get_result($stmt);
+            $usuario = mysqli_fetch_assoc($resultado);
 
-    // Recebe o texto da mensagem
-    $texto = trim($_POST['mensagem']);
+            mysqli_stmt_close($stmt);
 
-    // Verifica se a mensagem não está vazia
-    if (!empty($texto)) {
+            // Busca as mensagens existentes.
+            $sql = "SELECT mensagens
+                    FROM Comunidade
+                    WHERE id = ?";
 
-        // Verifica se o usuário participa da comunidade
-        $sqlParticipa = "SELECT *
-        FROM Usuario_Entra_Comunidade
-        WHERE Usuario_IdUsuario = $idUsuario
-        AND comunidade_idComunidade = $idComunidade";
+            $stmt = mysqli_prepare($conexao, $sql);
+            mysqli_stmt_bind_param($stmt, "i", $idComunidade);
+            mysqli_stmt_execute($stmt);
 
-        $resultadoParticipa = mysqli_query(
-            $conexao,
-            $sqlParticipa
-        );
+            $resultado = mysqli_stmt_get_result($stmt);
+            $dados = mysqli_fetch_assoc($resultado);
 
-        if (mysqli_num_rows($resultadoParticipa) > 0) {
+            mysqli_stmt_close($stmt);
 
-            // Busca o nome do usuário
-            $sqlUsuario = "SELECT nome
-            FROM usuario
-            WHERE id = $idUsuario";
+            $mensagens = json_decode($dados["mensagens"] ?? "[]", true);
 
-            $resultadoUsuario = mysqli_query(
-                $conexao,
-                $sqlUsuario
-            );
-
-            $usuario = mysqli_fetch_assoc(
-                $resultadoUsuario
-            );
-
-            // Busca as mensagens da comunidade
-            $sqlMensagens = "SELECT mensagens
-            FROM comunidades
-            WHERE idComunidade = $idComunidade";
-
-            $resultadoMensagens = mysqli_query(
-                $conexao,
-                $sqlMensagens
-            );
-
-            $comunidadeMensagens = mysqli_fetch_assoc(
-                $resultadoMensagens
-            );
-
-            // Converte o JSON para um array PHP
-            $mensagens = json_decode(
-                $comunidadeMensagens['mensagens'],
-                true
-            );
-
-            // Se não existir um array válido, cria um vazio
             if (!is_array($mensagens)) {
-
                 $mensagens = [];
             }
 
-            // Cria a nova mensagem
-            $novaMensagem = [
-                "usuarioId" => $idUsuario,
-                "nome" => $usuario['nome'],
-                "texto" => $texto,
+            // Adiciona a nova mensagem.
+            $mensagens[] = [
+                "usuario_id" => $idUsuario,
+                "nome" => $usuario["nome"] ?? "Usuário",
+                "mensagem" => $textoMensagem,
                 "data" => date("d/m/Y H:i")
             ];
 
-            // Adiciona a mensagem ao array
-            $mensagens[] = $novaMensagem;
-
-            // Converte o array para JSON
-            $mensagensJSON = json_encode(
+            $jsonMensagens = json_encode(
                 $mensagens,
                 JSON_UNESCAPED_UNICODE
             );
 
-            // Escapa o JSON para a consulta SQL
-            $mensagensJSON = mysqli_real_escape_string(
-                $conexao,
-                $mensagensJSON
-            );
+            // Atualiza as mensagens.
+            $sql = "UPDATE Comunidade
+                    SET mensagens = ?
+                    WHERE id = ?";
 
-            // Atualiza as mensagens da comunidade
-            $sqlAtualizarMensagens = "UPDATE comunidades
-
-            SET mensagens = '$mensagensJSON'
-
-            WHERE idComunidade = $idComunidade";
-
-            mysqli_query(
-                $conexao,
-                $sqlAtualizarMensagens
-            );
-
-            // Redireciona para evitar envio duplicado
-            header("Location: comunidades.php?id=$idComunidade");
-            exit;
+            $stmt = mysqli_prepare($conexao, $sql);
+            mysqli_stmt_bind_param($stmt, "si", $jsonMensagens, $idComunidade);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
         }
+
+        header("Location: comunidades.php?comunidade=" . $idComunidade);
+        exit();
     }
 }
 
 // ======================================================
-// 4. PESQUISAR COMUNIDADES PELO NOME
+// 3. PESQUISAR COMUNIDADES
 // ======================================================
 
-$pesquisa = "";
+$pesquisa = trim($_GET["pesquisa"] ?? "");
 
-// Verifica se o usuário realizou uma pesquisa
-if (isset($_GET['pesquisa'])) {
+// ======================================================
+// 4. LISTAR COMUNIDADES
+// ======================================================
 
-    // Escapa o texto para utilizar na consulta
-    $pesquisa = mysqli_real_escape_string(
-        $conexao,
-        trim($_GET['pesquisa'])
-    );
+$sql = "SELECT
+            c.id,
+            c.nome,
+            c.descricao,
+            c.imagemRepresentativa,
+            c.usuario_id,
+            u.nome AS criador,
+            (
+                SELECT COUNT(*)
+                FROM usuario_entra_comunidade
+                WHERE comunidade_id = c.id
+            ) AS participantes
+        FROM Comunidade c
+        INNER JOIN usuario u
+            ON c.usuario_id = u.id";
+
+if ($pesquisa !== "") {
+    $sql .= " WHERE c.nome LIKE ?";
 }
 
-// ======================================================
-// 5. LISTAR TODAS AS COMUNIDADES PÚBLICAS
-// ======================================================
+$sql .= " ORDER BY c.nome ASC";
 
-$sqlComunidades = "SELECT comunidades.*,
-usuario.nome AS nomeCriador,
+$stmtComunidades = mysqli_prepare($conexao, $sql);
 
-(SELECT COUNT(*)
- FROM Usuario_Entra_Comunidade
- WHERE comunidade_idComunidade =
- comunidades.idComunidade) AS participantes
-
-FROM comunidades
-
-INNER JOIN usuario
-ON comunidades.Usuario_IdUsuario = usuario.id
-
-WHERE comunidades.conviteGeral = 1";
-
-// Se existir pesquisa, acrescenta o filtro pelo nome
-if (!empty($pesquisa)) {
-
-    $sqlComunidades .= " AND comunidades.nome
-    LIKE '%$pesquisa%'";
+if ($pesquisa !== "") {
+    $termo = "%" . $pesquisa . "%";
+    mysqli_stmt_bind_param($stmtComunidades, "s", $termo);
 }
 
-// Organiza as comunidades pelo nome
-$sqlComunidades .= " ORDER BY comunidades.nome";
-
-$resultadoComunidades = mysqli_query(
-    $conexao,
-    $sqlComunidades
-);
+mysqli_stmt_execute($stmtComunidades);
+$resultadoComunidades = mysqli_stmt_get_result($stmtComunidades);
 
 // ======================================================
-// 6. SELECIONAR COMUNIDADE PARA ABRIR O CHAT
+// 5. BUSCAR COMUNIDADE SELECIONADA
 // ======================================================
 
-$idComunidadeSelecionada = 0;
-
-// Verifica se o ID foi enviado pela URL
-if (isset($_GET['id'])) {
-
-    $idComunidadeSelecionada = (int) $_GET['id'];
-}
-
-// Guarda os dados da comunidade selecionada
 $comunidadeSelecionada = null;
 
-// Verifica se o usuário participa da comunidade
-if ($idComunidadeSelecionada > 0) {
+if (isset($_GET["comunidade"])) {
 
-    $sqlSelecionada = "SELECT comunidades.*,
-    usuario.nome AS nomeCriador,
+    $idSelecionada = (int) $_GET["comunidade"];
 
-    (SELECT COUNT(*)
-     FROM Usuario_Entra_Comunidade
-     WHERE comunidade_idComunidade =
-     comunidades.idComunidade) AS participantes
+    $sql = "SELECT
+                c.id,
+                c.nome,
+                c.descricao,
+                c.usuario_id,
+                c.mensagens,
+                u.nome AS criador
+            FROM Comunidade c
+            INNER JOIN usuario u
+                ON c.usuario_id = u.id
+            WHERE c.id = ?
+            AND (
+                c.usuario_id = ?
+                OR EXISTS (
+                    SELECT 1
+                    FROM usuario_entra_comunidade
+                    WHERE comunidade_id = c.id
+                    AND usuario_id = ?
+                )
+            )";
 
-    FROM comunidades
+    $stmt = mysqli_prepare($conexao, $sql);
+    mysqli_stmt_bind_param($stmt, "iii", $idSelecionada, $idUsuario, $idUsuario);
+    mysqli_stmt_execute($stmt);
 
-    INNER JOIN usuario
-    ON comunidades.Usuario_IdUsuario = usuario.id
+    $resultado = mysqli_stmt_get_result($stmt);
+    $comunidadeSelecionada = mysqli_fetch_assoc($resultado);
 
-    INNER JOIN Usuario_Entra_Comunidade
-    ON comunidades.idComunidade =
-    Usuario_Entra_Comunidade.comunidade_idComunidade
-
-    WHERE comunidades.idComunidade =
-    $idComunidadeSelecionada
-
-    AND Usuario_Entra_Comunidade.Usuario_IdUsuario =
-    $idUsuario";
-
-    $resultadoSelecionada = mysqli_query(
-        $conexao,
-        $sqlSelecionada
-    );
-
-    if (mysqli_num_rows($resultadoSelecionada) > 0) {
-
-        $comunidadeSelecionada = mysqli_fetch_assoc(
-            $resultadoSelecionada
-        );
-    }
-}
-
-// ======================================================
-// 7. RECUPERAR AS MENSAGENS
-// ======================================================
-
-$mensagens = [];
-
-if ($comunidadeSelecionada != null) {
-
-    // Recupera o JSON armazenado no banco
-    $mensagens = json_decode(
-        $comunidadeSelecionada['mensagens'],
-        true
-    );
-
-    // Verifica se o JSON é um array válido
-    if (!is_array($mensagens)) {
-
-        $mensagens = [];
-    }
-}
-
-// ======================================================
-// 8. VERIFICAR SE O USUÁRIO É O CRIADOR
-// ======================================================
-
-$ehCriador = false;
-
-if ($comunidadeSelecionada != null) {
-
-    if (
-        $comunidadeSelecionada['Usuario_IdUsuario']
-        == $idUsuario
-    ) {
-
-        $ehCriador = true;
-    }
+    mysqli_stmt_close($stmt);
 }
 ?>
 
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-br">
 
 <head>
-
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+    <title>Comunidades - EntrePáginas</title>
 
-    <title>Comunidades</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 
-    <!-- Bootstrap -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-          rel="stylesheet">
-
-    <!-- CSS personalizado -->
     <link rel="stylesheet" href="styleComunidades.css">
-
 </head>
 
 <body>
 
-    <div class="container-fluid pagina-comunidades">
+<main class="pagina-comunidades">
 
-        <h1 class="titulo-pagina">
-            Comunidades
-        </h1>
+    <h1 class="titulo-pagina">Comunidades</h1>
 
-        <!-- Mensagem de retorno -->
-        <?php if (!empty($mensagem)) { ?>
+    <div class="container-fluid">
 
-            <div class="alert alert-warning">
+        <div class="row g-4">
 
-                <?php
-                echo htmlspecialchars($mensagem);
-                ?>
+            <!-- LISTA DE COMUNIDADES -->
 
-            </div>
+            <div class="col-lg-5">
 
-        <?php } ?>
+                <section class="painel-comunidades">
 
-        <div class="row">
+                    <h4>Comunidades disponíveis</h4>
 
-            <!-- COLUNA DAS COMUNIDADES -->
-            <div class="col-lg-4">
+                    <form method="GET" action="comunidades.php" class="form-pesquisa">
 
-                <div class="painel-comunidades">
+                        <label for="pesquisa">Pesquisar comunidade</label>
 
-                    <!-- Botão de criação -->
-                    <a href="criarComunidades.php"
-                       class="btn botao-principal w-100 mb-3">
+                        <input
+                            type="text"
+                            name="pesquisa"
+                            id="pesquisa"
+                            class="form-control"
+                            placeholder="Digite o nome da comunidade"
+                            value="<?php echo proteger($pesquisa); ?>"
+                        >
 
-                        + Criar Comunidade
-
-                    </a>
-
-                    <!-- Formulário de pesquisa -->
-                    <form method="GET"
-                          action="comunidades.php"
-                          class="form-pesquisa">
-
-                        <label for="pesquisa">
-
-                            Buscar comunidade
-
-                        </label>
-
-                        <div class="input-group">
-
-                            <input type="text"
-                                   name="pesquisa"
-                                   id="pesquisa"
-                                   class="form-control"
-                                   value="<?php
-                                   echo htmlspecialchars($pesquisa);
-                                   ?>"
-                                   placeholder="Digite o nome">
-
-                            <button type="submit"
-                                    class="btn botao-principal">
-
-                                Buscar
-
-                            </button>
-
-                        </div>
+                        <button type="submit" class="botao-principal mt-2">
+                            Pesquisar
+                        </button>
 
                     </form>
 
-                    <h4>
-                        Comunidades públicas
-                    </h4>
+                    <a href="criarComunidades.php" class="btn botao-principal w-100 mb-4">
+                        Criar comunidade
+                    </a>
 
-                    <!-- Lista das comunidades -->
-                    <?php if (
-                        mysqli_num_rows($resultadoComunidades) > 0
-                    ) { ?>
+                    <?php if (mysqli_num_rows($resultadoComunidades) > 0): ?>
 
-                        <?php while (
-                            $comunidade = mysqli_fetch_assoc(
-                                $resultadoComunidades
-                            )
-                        ) { ?>
+                        <?php while ($comunidade = mysqli_fetch_assoc($resultadoComunidades)): ?>
 
-                            <div class="card-comunidade">
+                            <?php
 
-                                <!-- Imagem da comunidade -->
-                                <?php if (
-                                    !empty($comunidade['imagem'])
-                                ) { ?>
+                            $idAtual = (int) $comunidade["id"];
+                            $idCriador = (int) $comunidade["usuario_id"];
 
-                                    <img src="<?php
-                                    echo htmlspecialchars(
-                                        $comunidade['imagem']
-                                    );
-                                    ?>"
-                                         class="imagem-comunidade"
-                                         alt="Imagem da comunidade">
+                            // Verifica se o usuário participa.
+                            $sqlParticipa = "SELECT usuario_id
+                                             FROM usuario_entra_comunidade
+                                             WHERE comunidade_id = ?
+                                             AND usuario_id = ?";
 
-                                <?php } ?>
+                            $stmtParticipa = mysqli_prepare($conexao, $sqlParticipa);
+                            mysqli_stmt_bind_param($stmtParticipa, "ii", $idAtual, $idUsuario);
+                            mysqli_stmt_execute($stmtParticipa);
 
-                                <!-- Nome -->
+                            $resultadoParticipa = mysqli_stmt_get_result($stmtParticipa);
+                            $participa = mysqli_num_rows($resultadoParticipa) > 0;
+
+                            mysqli_stmt_close($stmtParticipa);
+
+                            ?>
+
+                            <article class="card-comunidade">
+
+                                <?php if (!empty($comunidade["imagemRepresentativa"])): ?>
+
+                                    <img
+                                        src="data:image/jpeg;base64,<?php echo base64_encode($comunidade["imagemRepresentativa"]); ?>"
+                                        class="imagem-comunidade"
+                                        alt="Imagem da comunidade"
+                                    >
+
+                                <?php endif; ?>
+
                                 <h5>
-
-                                    <?php
-                                    echo htmlspecialchars(
-                                        $comunidade['nome']
-                                    );
-                                    ?>
-
+                                    <?php echo proteger($comunidade["nome"]); ?>
                                 </h5>
 
-                                <!-- Descrição -->
                                 <p>
-
-                                    <?php
-                                    echo htmlspecialchars(
-                                        $comunidade['descricao']
-                                    );
-                                    ?>
-
+                                    <?php echo nl2br(proteger($comunidade["descricao"])); ?>
                                 </p>
 
-                                <!-- Criador -->
                                 <p>
-
-                                    Criador:
-                                    <?php
-                                    echo htmlspecialchars(
-                                        $comunidade['nomeCriador']
-                                    );
-                                    ?>
-
+                                    <strong>Criador:</strong>
+                                    <?php echo proteger($comunidade["criador"]); ?>
                                 </p>
 
-                                <!-- Número de participantes -->
                                 <p>
-
-                                    Participantes:
-                                    <?php
-                                    echo $comunidade['participantes'];
-                                    ?>
-
+                                    <strong>Participantes:</strong>
+                                    <?php echo (int) $comunidade["participantes"]; ?>
                                 </p>
 
-                                <?php
+                                <?php if ($participa || $idCriador === $idUsuario): ?>
 
-                                // Guarda o ID da comunidade
-                                $idComunidadeCard = (int)
-                                $comunidade['idComunidade'];
-
-                                // Verifica se o usuário participa
-                                $sqlParticipa = "SELECT *
-                                FROM Usuario_Entra_Comunidade
-
-                                WHERE Usuario_IdUsuario = $idUsuario
-
-                                AND comunidade_idComunidade =
-                                $idComunidadeCard";
-
-                                $resultadoParticipa = mysqli_query(
-                                    $conexao,
-                                    $sqlParticipa
-                                );
-
-                                ?>
-
-                                <!-- Verifica se já participa -->
-                                <?php if (
-                                    mysqli_num_rows(
-                                        $resultadoParticipa
-                                    ) > 0
-                                ) { ?>
-
-                                    <p class="participando">
-
-                                        Você já participa desta comunidade!
-
-                                    </p>
-
-                                    <!-- Botão para abrir o chat -->
-                                    <a href="comunidades.php?id=<?php
-                                    echo $idComunidadeCard;
-                                    ?>"
-                                       class="btn botao-principal w-100 mb-2">
-
+                                    <a
+                                        href="comunidades.php?comunidade=<?php echo $idAtual; ?>"
+                                        class="btn botao-principal w-100 mb-2"
+                                    >
                                         Abrir comunidade
-
                                     </a>
 
-                                    <!-- Se for criador, apresenta edição -->
-                                    <?php if (
-                                        $comunidade['Usuario_IdUsuario']
-                                        == $idUsuario
-                                    ) { ?>
+                                    <?php if ($idCriador !== $idUsuario): ?>
 
-                                        <a href="editarComunidade.php?id=<?php
-                                        echo $idComunidadeCard;
-                                        ?>"
-                                           class="btn botao-secundario w-100 mb-2">
+                                        <form method="POST" action="comunidades.php">
 
-                                            Editar comunidade
+                                            <input type="hidden" name="comunidade_id" value="<?php echo $idAtual; ?>">
+                                            <input type="hidden" name="acao" value="sair">
 
-                                        </a>
-
-                                    <?php } else { ?>
-
-                                        <!-- Formulário para sair -->
-                                        <form method="POST"
-                                              action="comunidades.php">
-
-                                            <input type="hidden"
-                                                   name="idComunidade"
-                                                   value="<?php
-                                                   echo $idComunidadeCard;
-                                                   ?>">
-
-                                            <button type="submit"
-                                                    name="sair"
-                                                    class="btn botao-sair w-100">
-
+                                            <button type="submit" class="botao-sair w-100">
                                                 Sair da comunidade
-
                                             </button>
 
                                         </form>
 
-                                    <?php } ?>
+                                    <?php else: ?>
 
-                                <?php } else { ?>
+                                        <p class="participando">
+                                            Você é o criador desta comunidade.
+                                        </p>
 
-                                    <!-- Botão para participar -->
-                                    <form method="POST"
-                                          action="comunidades.php">
+                                        <a
+                                            href="editarComunidade.php?id=<?php echo $idAtual; ?>"
+                                            class="btn botao-secundario w-100 mb-2"
+                                        >
+                                            Editar comunidade
+                                        </a>
 
-                                        <input type="hidden"
-                                               name="idComunidade"
-                                               value="<?php
-                                               echo $idComunidadeCard;
-                                               ?>">
+                                        <form method="POST" action="excluirComunidade.php">
 
-                                        <button type="submit"
-                                                name="entrar"
-                                                class="btn botao-principal w-100">
+                                            <input type="hidden" name="id" value="<?php echo $idAtual; ?>">
 
-                                            Participar
+                                            <button type="submit" class="botao-sair w-100">
+                                                Excluir comunidade
+                                            </button>
 
+                                        </form>
+
+                                    <?php endif; ?>
+
+                                <?php else: ?>
+
+                                    <form method="POST" action="comunidades.php">
+
+                                        <input type="hidden" name="comunidade_id" value="<?php echo $idAtual; ?>">
+                                        <input type="hidden" name="acao" value="entrar">
+
+                                        <button type="submit" class="botao-principal w-100">
+                                            Entrar na comunidade
                                         </button>
 
                                     </form>
 
-                                <?php } ?>
+                                <?php endif; ?>
 
-                            </div>
+                            </article>
 
-                        <?php } ?>
+                        <?php endwhile; ?>
 
-                    <?php } else { ?>
+                    <?php else: ?>
 
-                        <p>
+                        <p class="mensagem-vazia">
                             Nenhuma comunidade encontrada.
                         </p>
 
-                    <?php } ?>
+                    <?php endif; ?>
 
-                </div>
+                </section>
 
             </div>
 
-            <!-- COLUNA DO CHAT -->
-            <div class="col-lg-8">
+            <!-- CHAT DA COMUNIDADE -->
 
-                <div class="painel-chat">
+            <div class="col-lg-7">
 
-                    <?php if (
-                        $comunidadeSelecionada != null
-                    ) { ?>
+                <section class="painel-chat">
 
-                        <!-- Cabeçalho do chat -->
+                    <?php if ($comunidadeSelecionada): ?>
+
                         <div class="cabecalho-chat">
 
                             <h3>
-
-                                <?php
-                                echo htmlspecialchars(
-                                    $comunidadeSelecionada['nome']
-                                );
-                                ?>
-
+                                <?php echo proteger($comunidadeSelecionada["nome"]); ?>
                             </h3>
 
                             <p>
-
-                                <?php
-                                echo htmlspecialchars(
-                                    $comunidadeSelecionada['descricao']
-                                );
-                                ?>
-
+                                <?php echo proteger($comunidadeSelecionada["descricao"]); ?>
                             </p>
 
                             <p>
-
-                                Criador:
-                                <?php
-                                echo htmlspecialchars(
-                                    $comunidadeSelecionada['nomeCriador']
-                                );
-                                ?>
-
+                                <strong>Criador:</strong>
+                                <?php echo proteger($comunidadeSelecionada["criador"]); ?>
                             </p>
-
-                            <p>
-
-                                Participantes:
-                                <?php
-                                echo $comunidadeSelecionada['participantes'];
-                                ?>
-
-                            </p>
-
-                            <!-- Botão de edição exclusivo do criador -->
-                            <?php if ($ehCriador) { ?>
-
-                                <a href="editarComunidade.php?id=<?php
-                                echo $comunidadeSelecionada[
-                                    'idComunidade'
-                                ];
-                                ?>"
-                                   class="btn botao-secundario">
-
-                                    Editar comunidade
-
-                                </a>
-
-                            <?php } ?>
 
                         </div>
 
-                        <!-- Área das mensagens -->
-                        <div class="area-mensagens"
-                             id="areaMensagens">
+                        <div class="area-mensagens" id="areaMensagens">
 
-                            <?php if (!empty($mensagens)) { ?>
+                            <?php
 
-                                <?php foreach (
-                                    $mensagens as $msg
-                                ) { ?>
+                            $mensagens = json_decode(
+                                $comunidadeSelecionada["mensagens"] ?? "[]",
+                                true
+                            );
+
+                            if (!is_array($mensagens)) {
+                                $mensagens = [];
+                            }
+
+                            ?>
+
+                            <?php if (count($mensagens) > 0): ?>
+
+                                <?php foreach ($mensagens as $msg): ?>
 
                                     <div class="mensagem">
 
                                         <strong>
-
-                                            <?php
-                                            echo htmlspecialchars(
-                                                $msg['nome']
-                                            );
-                                            ?>
-
+                                            <?php echo proteger($msg["nome"] ?? "Usuário"); ?>
                                         </strong>
 
                                         <p>
-
-                                            <?php
-                                            echo nl2br(
-                                                htmlspecialchars(
-                                                    $msg['texto']
-                                                )
-                                            );
-                                            ?>
-
+                                            <?php echo nl2br(proteger($msg["mensagem"] ?? "")); ?>
                                         </p>
 
                                         <small>
-
-                                            <?php
-                                            echo htmlspecialchars(
-                                                $msg['data']
-                                            );
-                                            ?>
-
+                                            <?php echo proteger($msg["data"] ?? ""); ?>
                                         </small>
 
                                     </div>
 
-                                <?php } ?>
+                                <?php endforeach; ?>
 
-                            <?php } else { ?>
+                            <?php else: ?>
 
                                 <p class="mensagem-vazia">
-
-                                    Ainda não existem mensagens.
-                                    Seja a primeira pessoa a conversar!
-
+                                    Ainda não existem mensagens nesta comunidade.
                                 </p>
 
-                            <?php } ?>
+                            <?php endif; ?>
 
                         </div>
 
-                        <!-- Formulário de mensagens -->
-                        <form method="POST"
-                              action="comunidades.php?id=<?php
-                              echo $comunidadeSelecionada[
-                                  'idComunidade'
-                              ];
-                              ?>"
-                              class="form-mensagem">
+                        <form method="POST" action="comunidades.php" class="form-mensagem">
 
-                            <input type="hidden"
-                                   name="idComunidade"
-                                   value="<?php
-                                   echo $comunidadeSelecionada[
-                                       'idComunidade'
-                                   ];
-                                   ?>">
+                            <input
+                                type="hidden"
+                                name="comunidade_id"
+                                value="<?php echo (int) $comunidadeSelecionada["id"]; ?>"
+                            >
 
-                            <input type="text"
-                                   name="mensagem"
-                                   class="form-control"
-                                   placeholder="Digite sua mensagem..."
-                                   maxlength="1000"
-                                   required>
+                            <input
+                                type="text"
+                                name="mensagem"
+                                class="form-control"
+                                placeholder="Digite sua mensagem..."
+                                maxlength="1000"
+                                required
+                            >
 
-                            <button type="submit"
-                                    name="enviarMensagem"
-                                    class="btn botao-principal">
-
+                            <button
+                                type="submit"
+                                name="enviarMensagem"
+                                class="botao-principal"
+                            >
                                 Enviar
-
                             </button>
 
                         </form>
 
-                    <?php } else { ?>
+                    <?php else: ?>
 
-                        <!-- Tela inicial do chat -->
                         <div class="chat-inicial">
 
-                            <h3>
-                                Chat das comunidades
-                            </h3>
+                            <h3>Chat da comunidade</h3>
 
                             <p>
-
-                                Entre em uma comunidade ou selecione
-                                uma da qual você já participa para
-                                visualizar as mensagens.
-
+                                Selecione uma comunidade da lista para visualizar
+                                as mensagens e participar da conversa.
                             </p>
 
                         </div>
 
-                    <?php } ?>
+                    <?php endif; ?>
 
-                </div>
+                </section>
 
             </div>
 
@@ -854,23 +571,21 @@ if ($comunidadeSelecionada != null) {
 
     </div>
 
-    <!-- JavaScript para rolar até a última mensagem -->
-    <script>
+</main>
 
-        // Recupera a área do chat
-        const areaMensagens =
-            document.getElementById("areaMensagens");
+<script>
+    const areaMensagens = document.getElementById("areaMensagens");
 
-        // Verifica se a área existe
-        if (areaMensagens) {
-
-            // Rola até a última mensagem
-            areaMensagens.scrollTop =
-                areaMensagens.scrollHeight;
-        }
-
-    </script>
+    if (areaMensagens) {
+        areaMensagens.scrollTop = areaMensagens.scrollHeight;
+    }
+</script>
 
 </body>
 </html>
+
+<?php
+mysqli_stmt_close($stmtComunidades);
+?>
+
 
