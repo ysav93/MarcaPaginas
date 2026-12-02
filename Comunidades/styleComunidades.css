@@ -1,3 +1,4 @@
+
 * {
     box-sizing: border-box;
 }
@@ -293,6 +294,7 @@ body {
 /* Ajustes para telas menores */
 
 @media (max-width: 768px) {
+
     #paginaComunidades {
         flex-direction: column;
         margin-top: 90px;
@@ -329,6 +331,7 @@ body {
 }
 
 @media (max-width: 400px) {
+
     #nomeComunidade {
         font-size: 21px;
     }
@@ -414,6 +417,7 @@ body {
 /* Ajustes para celular */
 
 @media (max-width: 500px) {
+
     #barraPesquisa {
         padding: 15px;
     }
