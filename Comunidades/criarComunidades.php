@@ -140,8 +140,7 @@ if (isset($_POST['criar'])) {
         rel="stylesheet"
     >
 
-    <link rel="stylesheet" href="styleComunidades.css">
-
+  <link rel="stylesheet" href="styleFormularioComunidades.css">
 </head>
 
 <body>
