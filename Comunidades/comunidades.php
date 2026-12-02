@@ -4,16 +4,15 @@ session_start();
 
 include("../BD/conexao.php");
 
-mysqli_select_db($conexao, "EntrePaginas");
-
 // Verifica se o usuário está logado.
 if (!isset($_SESSION['idUsuario'])) {
-    header("Location: ../usuarios/login.php");
+    header("Location: ../Usuários/login.php");
     exit();
 }
 
 $idUsuario = (int) $_SESSION['idUsuario'];
 
+// Protege os textos exibidos na página.
 function proteger($texto) {
     return htmlspecialchars((string) $texto, ENT_QUOTES, 'UTF-8');
 }
@@ -60,11 +59,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["acao"])) {
                 exit();
             }
 
-            // Sair da comunidade.
+            // Sair da comunidade, exceto se for o criador.
             if ($acao === "sair" && (int) $comunidade["usuario_id"] !== $idUsuario) {
 
                 $sql = "DELETE FROM usuario_entra_comunidade
-                        WHERE comunidade_id = ? AND usuario_id = ?";
+                        WHERE comunidade_id = ?
+                        AND usuario_id = ?";
 
                 $stmt = mysqli_prepare($conexao, $sql);
                 mysqli_stmt_bind_param($stmt, "ii", $idComunidade, $idUsuario);
@@ -89,16 +89,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["enviarMensagem"])) {
 
     if ($idComunidade > 0 && $textoMensagem !== "") {
 
-        // Verifica se o usuário participa ou é o criador.
-        $sql = "SELECT c.id
-                FROM Comunidade c
-                WHERE c.id = ?
+        // Verifica se o usuário é participante ou criador.
+        $sql = "SELECT id
+                FROM Comunidade
+                WHERE id = ?
                 AND (
-                    c.usuario_id = ?
+                    usuario_id = ?
                     OR EXISTS (
                         SELECT 1
                         FROM usuario_entra_comunidade
-                        WHERE comunidade_id = c.id
+                        WHERE comunidade_id = Comunidade.id
                         AND usuario_id = ?
                     )
                 )";
@@ -128,7 +128,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["enviarMensagem"])) {
 
             mysqli_stmt_close($stmt);
 
-            // Busca as mensagens existentes.
+            // Busca as mensagens já existentes.
             $sql = "SELECT mensagens
                     FROM Comunidade
                     WHERE id = ?";
@@ -156,12 +156,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["enviarMensagem"])) {
                 "data" => date("d/m/Y H:i")
             ];
 
-            $jsonMensagens = json_encode(
-                $mensagens,
-                JSON_UNESCAPED_UNICODE
-            );
+            $jsonMensagens = json_encode($mensagens, JSON_UNESCAPED_UNICODE);
 
-            // Atualiza as mensagens.
+            // Salva as mensagens no banco de dados.
             $sql = "UPDATE Comunidade
                     SET mensagens = ?
                     WHERE id = ?";
@@ -199,7 +196,9 @@ $sql = "SELECT
                 FROM usuario_entra_comunidade
                 WHERE comunidade_id = c.id
             ) AS participantes
+
         FROM Comunidade c
+
         INNER JOIN usuario u
             ON c.usuario_id = u.id";
 
@@ -220,7 +219,7 @@ mysqli_stmt_execute($stmtComunidades);
 $resultadoComunidades = mysqli_stmt_get_result($stmtComunidades);
 
 // ======================================================
-// 5. BUSCAR COMUNIDADE SELECIONADA
+// 5. BUSCAR A COMUNIDADE SELECIONADA
 // ======================================================
 
 $comunidadeSelecionada = null;
@@ -236,9 +235,12 @@ if (isset($_GET["comunidade"])) {
                 c.usuario_id,
                 c.mensagens,
                 u.nome AS criador
+
             FROM Comunidade c
+
             INNER JOIN usuario u
                 ON c.usuario_id = u.id
+
             WHERE c.id = ?
             AND (
                 c.usuario_id = ?
@@ -251,7 +253,15 @@ if (isset($_GET["comunidade"])) {
             )";
 
     $stmt = mysqli_prepare($conexao, $sql);
-    mysqli_stmt_bind_param($stmt, "iii", $idSelecionada, $idUsuario, $idUsuario);
+
+    mysqli_stmt_bind_param(
+        $stmt,
+        "iii",
+        $idSelecionada,
+        $idUsuario,
+        $idUsuario
+    );
+
     mysqli_stmt_execute($stmt);
 
     $resultado = mysqli_stmt_get_result($stmt);
@@ -265,14 +275,19 @@ if (isset($_GET["comunidade"])) {
 <html lang="pt-br">
 
 <head>
+
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>Comunidades - EntrePáginas</title>
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
 
     <link rel="stylesheet" href="styleComunidades.css">
+
 </head>
 
 <body>
@@ -293,9 +308,17 @@ if (isset($_GET["comunidade"])) {
 
                     <h4>Comunidades disponíveis</h4>
 
-                    <form method="GET" action="comunidades.php" class="form-pesquisa">
+                    <!-- Pesquisa pelo nome -->
 
-                        <label for="pesquisa">Pesquisar comunidade</label>
+                    <form
+                        method="GET"
+                        action="comunidades.php"
+                        class="form-pesquisa"
+                    >
+
+                        <label for="pesquisa">
+                            Pesquisar comunidade
+                        </label>
 
                         <input
                             type="text"
@@ -306,13 +329,21 @@ if (isset($_GET["comunidade"])) {
                             value="<?php echo proteger($pesquisa); ?>"
                         >
 
-                        <button type="submit" class="botao-principal mt-2">
+                        <button
+                            type="submit"
+                            class="btn botao-principal mt-2"
+                        >
                             Pesquisar
                         </button>
 
                     </form>
 
-                    <a href="criarComunidades.php" class="btn botao-principal w-100 mb-4">
+                    <!-- Criar comunidade -->
+
+                    <a
+                        href="criarComunidades.php"
+                        class="btn botao-principal w-100 mb-4"
+                    >
                         Criar comunidade
                     </a>
 
@@ -332,7 +363,14 @@ if (isset($_GET["comunidade"])) {
                                              AND usuario_id = ?";
 
                             $stmtParticipa = mysqli_prepare($conexao, $sqlParticipa);
-                            mysqli_stmt_bind_param($stmtParticipa, "ii", $idAtual, $idUsuario);
+
+                            mysqli_stmt_bind_param(
+                                $stmtParticipa,
+                                "ii",
+                                $idAtual,
+                                $idUsuario
+                            );
+
                             mysqli_stmt_execute($stmtParticipa);
 
                             $resultadoParticipa = mysqli_stmt_get_result($stmtParticipa);
@@ -344,10 +382,24 @@ if (isset($_GET["comunidade"])) {
 
                             <article class="card-comunidade">
 
+                                <!-- Imagem da comunidade -->
+
                                 <?php if (!empty($comunidade["imagemRepresentativa"])): ?>
 
+                                    <?php
+                                    $imagem = $comunidade["imagemRepresentativa"];
+
+                                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                                    $tipoImagem = finfo_buffer($finfo, $imagem);
+                                    finfo_close($finfo);
+
+                                    if (strpos($tipoImagem, "image/") !== 0) {
+                                        $tipoImagem = "image/jpeg";
+                                    }
+                                    ?>
+
                                     <img
-                                        src="data:image/jpeg;base64,<?php echo base64_encode($comunidade["imagemRepresentativa"]); ?>"
+                                        src="data:<?php echo proteger($tipoImagem); ?>;base64,<?php echo base64_encode($imagem); ?>"
                                         class="imagem-comunidade"
                                         alt="Imagem da comunidade"
                                     >
@@ -383,12 +435,26 @@ if (isset($_GET["comunidade"])) {
 
                                     <?php if ($idCriador !== $idUsuario): ?>
 
+                                        <!-- Sair da comunidade -->
+
                                         <form method="POST" action="comunidades.php">
 
-                                            <input type="hidden" name="comunidade_id" value="<?php echo $idAtual; ?>">
-                                            <input type="hidden" name="acao" value="sair">
+                                            <input
+                                                type="hidden"
+                                                name="comunidade_id"
+                                                value="<?php echo $idAtual; ?>"
+                                            >
 
-                                            <button type="submit" class="botao-sair w-100">
+                                            <input
+                                                type="hidden"
+                                                name="acao"
+                                                value="sair"
+                                            >
+
+                                            <button
+                                                type="submit"
+                                                class="btn botao-sair w-100"
+                                            >
                                                 Sair da comunidade
                                             </button>
 
@@ -400,18 +466,29 @@ if (isset($_GET["comunidade"])) {
                                             Você é o criador desta comunidade.
                                         </p>
 
+                                        <!-- Editar comunidade -->
+
                                         <a
-                                            href="editarComunidade.php?id=<?php echo $idAtual; ?>"
+                                            href="editarComunidades.php?id=<?php echo $idAtual; ?>"
                                             class="btn botao-secundario w-100 mb-2"
                                         >
                                             Editar comunidade
                                         </a>
 
-                                        <form method="POST" action="excluirComunidade.php">
+                                        <!-- Excluir comunidade -->
 
-                                            <input type="hidden" name="id" value="<?php echo $idAtual; ?>">
+                                        <form method="POST" action="excluirComunidades.php">
 
-                                            <button type="submit" class="botao-sair w-100">
+                                            <input
+                                                type="hidden"
+                                                name="idComunidade"
+                                                value="<?php echo $idAtual; ?>"
+                                            >
+
+                                            <button
+                                                type="submit"
+                                                class="btn botao-excluir w-100"
+                                            >
                                                 Excluir comunidade
                                             </button>
 
@@ -421,12 +498,26 @@ if (isset($_GET["comunidade"])) {
 
                                 <?php else: ?>
 
+                                    <!-- Entrar na comunidade -->
+
                                     <form method="POST" action="comunidades.php">
 
-                                        <input type="hidden" name="comunidade_id" value="<?php echo $idAtual; ?>">
-                                        <input type="hidden" name="acao" value="entrar">
+                                        <input
+                                            type="hidden"
+                                            name="comunidade_id"
+                                            value="<?php echo $idAtual; ?>"
+                                        >
 
-                                        <button type="submit" class="botao-principal w-100">
+                                        <input
+                                            type="hidden"
+                                            name="acao"
+                                            value="entrar"
+                                        >
+
+                                        <button
+                                            type="submit"
+                                            class="btn botao-principal w-100"
+                                        >
                                             Entrar na comunidade
                                         </button>
 
@@ -465,7 +556,7 @@ if (isset($_GET["comunidade"])) {
                             </h3>
 
                             <p>
-                                <?php echo proteger($comunidadeSelecionada["descricao"]); ?>
+                                <?php echo nl2br(proteger($comunidadeSelecionada["descricao"])); ?>
                             </p>
 
                             <p>
@@ -474,6 +565,8 @@ if (isset($_GET["comunidade"])) {
                             </p>
 
                         </div>
+
+                        <!-- Área das mensagens -->
 
                         <div class="area-mensagens" id="areaMensagens">
 
@@ -522,7 +615,13 @@ if (isset($_GET["comunidade"])) {
 
                         </div>
 
-                        <form method="POST" action="comunidades.php" class="form-mensagem">
+                        <!-- Enviar mensagem -->
+
+                        <form
+                            method="POST"
+                            action="comunidades.php"
+                            class="form-mensagem"
+                        >
 
                             <input
                                 type="hidden"
@@ -542,7 +641,7 @@ if (isset($_GET["comunidade"])) {
                             <button
                                 type="submit"
                                 name="enviarMensagem"
-                                class="botao-principal"
+                                class="btn botao-principal"
                             >
                                 Enviar
                             </button>
@@ -575,6 +674,7 @@ if (isset($_GET["comunidade"])) {
 </main>
 
 <script>
+    // Mantém a conversa posicionada na última mensagem.
     const areaMensagens = document.getElementById("areaMensagens");
 
     if (areaMensagens) {
@@ -588,5 +688,6 @@ if (isset($_GET["comunidade"])) {
 <?php
 mysqli_stmt_close($stmtComunidades);
 ?>
+
 
 
