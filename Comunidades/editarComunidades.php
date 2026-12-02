@@ -160,7 +160,7 @@ if (isset($_POST['editar'])) {
         rel="stylesheet"
     >
 
-    <link rel="stylesheet" href="styleComunidades.css">
+    <link rel="stylesheet" href="styleFormularioComunidades.css">
 
 </head>
 
